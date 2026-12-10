@@ -1,0 +1,11 @@
+README.md
+pyproject.toml
+src/repopilot/__init__.py
+src/repopilot/cli.py
+src/repopilot_ai.egg-info/PKG-INFO
+src/repopilot_ai.egg-info/SOURCES.txt
+src/repopilot_ai.egg-info/dependency_links.txt
+src/repopilot_ai.egg-info/entry_points.txt
+src/repopilot_ai.egg-info/requires.txt
+src/repopilot_ai.egg-info/top_level.txt
+tests/test_cli.py

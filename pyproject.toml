@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repopilot-ai"
+version = "0.1.0"
+description = "An open-source AI-powered software engineering platform"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.9",
+    "mypy>=1.14"
+]
+
+[project.scripts]
+repopilot = "repopilot.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
