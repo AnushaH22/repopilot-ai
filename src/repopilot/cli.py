@@ -6,6 +6,7 @@ from typing import Annotated
 import typer
 
 from repopilot.analysis.analyzer import analyze_repository
+from repopilot.analysis.dependencies import analyze_dependencies
 from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
 from repopilot.search.engine import SearchMode, search_symbols
@@ -50,9 +51,7 @@ def hello() -> None:
 def index(
     repository: Annotated[
         Path,
-        typer.Argument(
-            help="Path to the local Python repository.",
-        ),
+        typer.Argument(help="Path to the local Python repository."),
     ],
 ) -> None:
     """Discover Python files in a repository."""
@@ -81,9 +80,7 @@ def index(
 def analyze(
     repository: Annotated[
         Path,
-        typer.Argument(
-            help="Path to the Python repository to analyze.",
-        ),
+        typer.Argument(help="Path to the Python repository to analyze."),
     ],
 ) -> None:
     """Analyze Python symbols and imports across a repository."""
@@ -97,7 +94,6 @@ def analyze(
 
     typer.echo("\nRepoPilot Code Intelligence")
     typer.echo("=" * 40)
-
     typer.echo(f"Repository: {result.repository}")
     typer.echo(f"Python files analyzed: {result.total_files}")
     typer.echo(f"Functions discovered: {result.total_functions}")
@@ -113,20 +109,16 @@ def analyze(
 
     typer.echo("\nAnalysis completed.")
 
+
 @app.command()
 def save(
     repository: Annotated[
         Path,
-        typer.Argument(
-            help="Repository to analyze and save.",
-        ),
+        typer.Argument(help="Repository to analyze and save."),
     ],
     database_path: Annotated[
         Path,
-        typer.Option(
-            "--database",
-            help="SQLite database location.",
-        ),
+        typer.Option("--database", help="SQLite database location."),
     ] = Path("repopilot.db"),
 ) -> None:
     """Save repository code intelligence to SQLite."""
@@ -151,7 +143,8 @@ def save(
     typer.echo(f"Repository ID: {repository_id}")
     typer.echo(f"Database: {database_path.resolve()}")
     typer.echo("\nRepository indexed successfully.")
-    
+
+
 @app.command()
 def search(
     repository: Annotated[
@@ -199,10 +192,70 @@ def search(
     for result in results:
         typer.echo(f"\n{result.kind.upper()}: {result.display_name}")
         typer.echo(f"File: {result.file_path}")
-        typer.echo(
-            f"Lines: {result.start_line}-{result.end_line}"
-        )
-        
+        typer.echo(f"Lines: {result.start_line}-{result.end_line}")
+
+
+@app.command()
+def deps(
+    repository: Annotated[
+        Path,
+        typer.Argument(help="Repository to map."),
+    ],
+    show_external: Annotated[
+        bool,
+        typer.Option("--external", help="Also list external imports."),
+    ] = False,
+) -> None:
+    """Show how Python files in a repository depend on each other."""
+
+    try:
+        graph = analyze_dependencies(repository)
+
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("\nRepoPilot Dependency Map")
+    typer.echo("=" * 40)
+    typer.echo(f"Repository: {graph.repository}")
+    typer.echo(f"Internal: {len(graph.internal)}")
+    typer.echo(f"External: {len(graph.external)}")
+    typer.echo(f"Unresolved: {len(graph.unresolved)}")
+
+    grouped: dict[Path, list[str]] = {}
+
+    for dependency in graph.dependencies:
+        if (
+            dependency.kind == "internal"
+            and dependency.target_file is not None
+        ):
+            entry = f"-> {dependency.target_file.as_posix()}"
+        elif dependency.kind == "unresolved":
+            entry = (
+                f"?? {dependency.imported_module} "
+                f"(line {dependency.line}, unresolved)"
+            )
+        elif show_external:
+            entry = f"   {dependency.imported_module} (external)"
+        else:
+            continue
+
+        file_entries = grouped.setdefault(dependency.source_file, [])
+
+        # Avoid showing the same link twice.
+        if entry not in file_entries:
+            file_entries.append(entry)
+
+    if not grouped:
+        typer.echo("\nNo dependencies to display.")
+        return
+
+    for source_file, file_entries in sorted(grouped.items()):
+        typer.echo(f"\n{source_file.as_posix()}")
+
+        for entry in file_entries:
+            typer.echo(f"  {entry}")
+
 
 if __name__ == "__main__":
     app()
