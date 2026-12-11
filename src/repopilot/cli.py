@@ -4,6 +4,7 @@ from typing import Annotated
 
 import typer
 
+from repopilot.analysis.analyzer import analyze_repository
 from repopilot.ingestion.scanner import scan_repository
 
 app = typer.Typer(
@@ -14,6 +15,7 @@ app = typer.Typer(
 
 
 def version_callback(value: bool) -> None:
+    """Display the installed RepoPilot version."""
     if value:
         package_version = version("repopilot-ai")
         typer.echo(f"RepoPilot {package_version}")
@@ -61,9 +63,7 @@ def index(
 
     typer.echo("\nRepoPilot Repository Scanner")
     typer.echo(f"Repository: {result.repository}")
-    typer.echo(
-        f"Python files discovered: {len(result.python_files)}"
-    )
+    typer.echo(f"Python files discovered: {len(result.python_files)}")
 
     if result.python_files:
         typer.echo("\nFiles:")
@@ -74,5 +74,44 @@ def index(
     typer.echo("\nScan completed successfully.")
 
 
+@app.command()
+def analyze(
+    repository: Annotated[
+        Path,
+        typer.Argument(
+            help="Path to the Python repository to analyze.",
+        ),
+    ],
+) -> None:
+    """Analyze Python symbols and imports across a repository."""
+
+    try:
+        result = analyze_repository(repository)
+
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("\nRepoPilot Code Intelligence")
+    typer.echo("=" * 40)
+
+    typer.echo(f"Repository: {result.repository}")
+    typer.echo(f"Python files analyzed: {result.total_files}")
+    typer.echo(f"Functions discovered: {result.total_functions}")
+    typer.echo(f"Classes discovered: {result.total_classes}")
+    typer.echo(f"Methods discovered: {result.total_methods}")
+    typer.echo(f"Imports discovered: {result.total_imports}")
+
+    if result.errors:
+        typer.echo("\nAnalysis warnings:")
+
+        for error in result.errors:
+            typer.echo(f"  - {error}")
+
+    typer.echo("\nAnalysis completed.")
+
+
 if __name__ == "__main__":
     app()
+    
+    

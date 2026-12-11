@@ -5,6 +5,8 @@ Summary: An open-source AI-powered software engineering platform
 Requires-Python: >=3.11
 Description-Content-Type: text/markdown
 Requires-Dist: typer>=0.12
+Requires-Dist: tree-sitter<0.26,>=0.25
+Requires-Dist: tree-sitter-python<0.26,>=0.25
 Provides-Extra: dev
 Requires-Dist: pytest>=8.0; extra == "dev"
 Requires-Dist: ruff>=0.9; extra == "dev"
