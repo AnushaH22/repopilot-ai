@@ -1,3 +1,4 @@
+import sqlite3
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
@@ -5,6 +6,7 @@ from typing import Annotated
 import typer
 
 from repopilot.analysis.analyzer import analyze_repository
+from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
 
 app = typer.Typer(
@@ -110,6 +112,45 @@ def analyze(
 
     typer.echo("\nAnalysis completed.")
 
+@app.command()
+def save(
+    repository: Annotated[
+        Path,
+        typer.Argument(
+            help="Repository to analyze and save.",
+        ),
+    ],
+    database_path: Annotated[
+        Path,
+        typer.Option(
+            "--database",
+            help="SQLite database location.",
+        ),
+    ] = Path("repopilot.db"),
+) -> None:
+    """Save repository code intelligence to SQLite."""
+
+    try:
+        repository_id = index_repository(
+            repository_path=repository,
+            database_path=database_path,
+        )
+
+    except (
+        FileNotFoundError,
+        NotADirectoryError,
+        OSError,
+        sqlite3.Error,
+    ) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("\nRepoPilot Persistent Index")
+    typer.echo(f"Repository: {repository.resolve()}")
+    typer.echo(f"Repository ID: {repository_id}")
+    typer.echo(f"Database: {database_path.resolve()}")
+    typer.echo("\nRepository indexed successfully.")
+    
 
 if __name__ == "__main__":
     app()
