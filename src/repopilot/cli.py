@@ -8,6 +8,7 @@ import typer
 from repopilot.analysis.analyzer import analyze_repository
 from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
+from repopilot.search.engine import SearchMode, search_symbols
 
 app = typer.Typer(
     name="repopilot",
@@ -151,6 +152,57 @@ def save(
     typer.echo(f"Database: {database_path.resolve()}")
     typer.echo("\nRepository indexed successfully.")
     
+@app.command()
+def search(
+    repository: Annotated[
+        Path,
+        typer.Argument(help="Repository to search."),
+    ],
+    query: Annotated[
+        str,
+        typer.Argument(help="Function or class name to find."),
+    ],
+    exact: Annotated[
+        bool,
+        typer.Option("--exact", help="Only match exact names."),
+    ] = False,
+    database_path: Annotated[
+        Path,
+        typer.Option("--database", help="SQLite database path."),
+    ] = Path("repopilot.db"),
+) -> None:
+    """Search indexed functions, classes, and methods."""
+
+    mode: SearchMode = "exact" if exact else "partial"
+
+    try:
+        results = search_symbols(
+            repository_path=repository,
+            query=query,
+            database_path=database_path,
+            mode=mode,
+        )
+
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("\nRepoPilot Symbol Search")
+    typer.echo("=" * 40)
+    typer.echo(f"Query: {query}")
+    typer.echo(f"Matches: {len(results)}")
+
+    if not results:
+        typer.echo("\nNo matching symbols found.")
+        return
+
+    for result in results:
+        typer.echo(f"\n{result.kind.upper()}: {result.display_name}")
+        typer.echo(f"File: {result.file_path}")
+        typer.echo(
+            f"Lines: {result.start_line}-{result.end_line}"
+        )
+        
 
 if __name__ == "__main__":
     app()
