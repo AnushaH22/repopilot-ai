@@ -1,6 +1,10 @@
 from importlib.metadata import version
+from pathlib import Path
+from typing import Annotated
 
 import typer
+
+from repopilot.ingestion.scanner import scan_repository
 
 app = typer.Typer(
     name="repopilot",
@@ -18,13 +22,15 @@ def version_callback(value: bool) -> None:
 
 @app.callback()
 def main(
-    show_version: bool = typer.Option(
-        False,
-        "--version",
-        help="Show the installed RepoPilot version.",
-        callback=version_callback,
-        is_eager=True,
-    ),
+    show_version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            help="Show the installed RepoPilot version.",
+            callback=version_callback,
+            is_eager=True,
+        ),
+    ] = False,
 ) -> None:
     """RepoPilot AI command-line interface."""
 
@@ -33,6 +39,39 @@ def main(
 def hello() -> None:
     """Verify that RepoPilot is installed correctly."""
     typer.echo("RepoPilot AI is ready!")
+
+
+@app.command()
+def index(
+    repository: Annotated[
+        Path,
+        typer.Argument(
+            help="Path to the local Python repository.",
+        ),
+    ],
+) -> None:
+    """Discover Python files in a repository."""
+
+    try:
+        result = scan_repository(repository)
+
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("\nRepoPilot Repository Scanner")
+    typer.echo(f"Repository: {result.repository}")
+    typer.echo(
+        f"Python files discovered: {len(result.python_files)}"
+    )
+
+    if result.python_files:
+        typer.echo("\nFiles:")
+
+        for file in result.python_files:
+            typer.echo(f"  {file}")
+
+    typer.echo("\nScan completed successfully.")
 
 
 if __name__ == "__main__":
