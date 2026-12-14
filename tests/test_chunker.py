@@ -1,8 +1,8 @@
 from pathlib import Path
 
 import pytest
-from repopilot.chunking.chunker import chunk_repository, chunk_source
 
+from repopilot.chunking.chunker import chunk_repository, chunk_source
 from repopilot.chunking.models import CodeChunk
 
 SAMPLE = '''\
