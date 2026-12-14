@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
@@ -8,6 +9,7 @@ import typer
 from repopilot.analysis.analyzer import analyze_repository
 from repopilot.analysis.dependencies import analyze_dependencies
 from repopilot.chunking.chunker import chunk_repository
+from repopilot.embedding.embedders import EMBEDDER_NAMES, get_embedder
 from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
 from repopilot.search.engine import SearchMode, search_symbols
@@ -287,7 +289,35 @@ def chunks(
         typer.echo("")
         typer.echo("-" * 40)
         typer.echo(chunk.to_embedding_text())
-        
+       
+@app.command()
+def embed(
+    repository: str = typer.Argument(..., help="Path to the repository"),
+    embedder: str = typer.Option(
+        "hash", "--embedder", help=f"One of: {', '.join(EMBEDDER_NAMES)}"
+    ),
+) -> None:
+    """Turn code chunks into vectors (storage comes next)."""
+
+    try:
+        result = chunk_repository(repository)
+        model = get_embedder(embedder)
+    except (FileNotFoundError, NotADirectoryError, ValueError, RuntimeError) as error:
+        typer.echo(f"Error: {error}")
+        raise typer.Exit(code=1) from error
+
+    start = time.perf_counter()
+    vectors = model.embed([chunk.to_embedding_text() for chunk in result.chunks])
+    seconds = time.perf_counter() - start
+
+    typer.echo("RepoPilot Embeddings")
+    typer.echo("=" * 40)
+    typer.echo(f"Repository: {result.repository}")
+    typer.echo(f"Embedder: {model.name}")
+    typer.echo(f"Chunks embedded: {len(vectors)}")
+    typer.echo(f"Vector size: {model.dimension}")
+    typer.echo(f"Time: {seconds:.2f}s")
+     
 
 if __name__ == "__main__":
     app()
