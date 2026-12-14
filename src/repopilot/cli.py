@@ -10,9 +10,12 @@ from repopilot.analysis.analyzer import analyze_repository
 from repopilot.analysis.dependencies import analyze_dependencies
 from repopilot.chunking.chunker import chunk_repository
 from repopilot.embedding.embedders import EMBEDDER_NAMES, get_embedder
+from repopilot.embedding.store import DEFAULT_VECTOR_DB, VectorStore
 from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
 from repopilot.search.engine import SearchMode, search_symbols
+
+DEFAULT_DB_PATH = Path(DEFAULT_VECTOR_DB)
 
 app = typer.Typer(
     name="repopilot",
@@ -259,10 +262,17 @@ def deps(
         for entry in file_entries:
             typer.echo(f"  {entry}")
 
+
 @app.command()
 def chunks(
-    repository: str = typer.Argument(..., help="Path to the repository"),
-    show: int = typer.Option(3, "--show", help="Number of sample chunks to print"),
+    repository: Annotated[
+        str,
+        typer.Argument(help="Path to the repository."),
+    ],
+    show: Annotated[
+        int,
+        typer.Option("--show", help="Number of sample chunks to print."),
+    ] = 3,
 ) -> None:
     """Split a repository into code chunks for AI retrieval."""
 
@@ -289,20 +299,34 @@ def chunks(
         typer.echo("")
         typer.echo("-" * 40)
         typer.echo(chunk.to_embedding_text())
-       
+
+
 @app.command()
 def embed(
-    repository: str = typer.Argument(..., help="Path to the repository"),
-    embedder: str = typer.Option(
-        "hash", "--embedder", help=f"One of: {', '.join(EMBEDDER_NAMES)}"
-    ),
+    repository: Annotated[
+        str,
+        typer.Argument(help="Path to the repository."),
+    ],
+    embedder: Annotated[
+        str,
+        typer.Option("--embedder", help=f"One of: {', '.join(EMBEDDER_NAMES)}"),
+    ] = "hash",
+    db: Annotated[
+        Path,
+        typer.Option("--db", help="Vector database path."),
+    ] = DEFAULT_DB_PATH,
 ) -> None:
-    """Turn code chunks into vectors (storage comes next)."""
+    """Turn code chunks into vectors and save them."""
 
     try:
         result = chunk_repository(repository)
         model = get_embedder(embedder)
-    except (FileNotFoundError, NotADirectoryError, ValueError, RuntimeError) as error:
+    except (
+        FileNotFoundError,
+        NotADirectoryError,
+        ValueError,
+        RuntimeError,
+    ) as error:
         typer.echo(f"Error: {error}")
         raise typer.Exit(code=1) from error
 
@@ -310,16 +334,92 @@ def embed(
     vectors = model.embed([chunk.to_embedding_text() for chunk in result.chunks])
     seconds = time.perf_counter() - start
 
+    info = VectorStore(db).save(
+        result.repository,
+        model.name,
+        result.chunks,
+        vectors,
+    )
+
     typer.echo("RepoPilot Embeddings")
     typer.echo("=" * 40)
     typer.echo(f"Repository: {result.repository}")
-    typer.echo(f"Embedder: {model.name}")
-    typer.echo(f"Chunks embedded: {len(vectors)}")
-    typer.echo(f"Vector size: {model.dimension}")
+    typer.echo(f"Embedder: {info.embedder}")
+    typer.echo(f"Chunks embedded: {info.chunk_count}")
+    typer.echo(f"Vector size: {info.dimension}")
     typer.echo(f"Time: {seconds:.2f}s")
-     
+    typer.echo(f"Saved to: {db}")
+
+
+@app.command()
+def ask(
+    repository: Annotated[
+        str,
+        typer.Argument(help="Path to the repository."),
+    ],
+    question: Annotated[
+        str,
+        typer.Argument(help="What you want to find."),
+    ],
+    top: Annotated[
+        int,
+        typer.Option("--top", help="Number of results."),
+    ] = 5,
+    show_code: Annotated[
+        bool,
+        typer.Option("--code", help="Print matching code."),
+    ] = False,
+    db: Annotated[
+        Path,
+        typer.Option("--db", help="Vector database path."),
+    ] = DEFAULT_DB_PATH,
+) -> None:
+    """Find the code chunks that best match a question."""
+
+    if not question.strip():
+        typer.echo("Error: question must not be empty")
+        raise typer.Exit(code=1)
+
+    if top < 1:
+        typer.echo("Error: --top must be at least 1")
+        raise typer.Exit(code=1)
+
+    store = VectorStore(db)
+    info = store.info(repository)
+
+    if info is None:
+        typer.echo(f"Error: no vectors saved for {repository}")
+        typer.echo(f"Run first: repopilot embed {repository}")
+        raise typer.Exit(code=1)
+
+    try:
+        model = get_embedder(info.embedder)
+        query_vector = model.embed([question])[0]
+        hits = store.search(repository, query_vector, top_k=top)
+    except (ValueError, RuntimeError) as error:
+        typer.echo(f"Error: {error}")
+        raise typer.Exit(code=1) from error
+
+    typer.echo("RepoPilot Ask")
+    typer.echo("=" * 40)
+    typer.echo(f"Question: {question}")
+    typer.echo(f"Embedder: {info.embedder}")
+    typer.echo(f"Results: {len(hits)}")
+
+    for rank, hit in enumerate(hits, start=1):
+        typer.echo("")
+        typer.echo(f"{rank}. {hit.kind.upper()}: {hit.name}  (score {hit.score:.3f})")
+        typer.echo(
+            f"   File: {hit.file_path.as_posix()}  "
+            f"Lines: {hit.start_line}-{hit.end_line}"
+        )
+
+        if show_code:
+            typer.echo("")
+            for line in hit.code.splitlines():
+                typer.echo(f"   | {line}")
+
 
 if __name__ == "__main__":
     app()
-    
     
