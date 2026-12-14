@@ -9,61 +9,139 @@ from repopilot.analysis.dependency_models import (
 )
 from repopilot.ingestion.scanner import scan_repository
 
-SOURCE_ROOTS = {"src"}
+ModuleParts = tuple[str, ...]
+ModuleIndex = dict[str, list[Path]]
+PackageDirs = set[Path]
 
 
-def module_parts(path: Path) -> tuple[str, ...]:
-    """Convert a repository-relative file path into module name parts."""
+def find_package_dirs(python_files: list[Path]) -> PackageDirs:
+    """Return folders that act as Python packages.
 
-    parts = path.parts
+    A folder is a package if it has an __init__.py, or if it has no
+    __init__.py but sits directly inside another package
+    (a namespace subpackage, e.g. flask/sansio).
+    """
 
-    # Support conventional src/ project layouts.
-    if parts and parts[0] in SOURCE_ROOTS:
-        parts = parts[1:]
+    packages: PackageDirs = {
+        path.parent for path in python_files if path.name == "__init__.py"
+    }
+
+    folders: set[Path] = set()
+    for path in python_files:
+        folders.update(path.parents)
+
+    # Shallow folders first, so nested namespace folders chain correctly.
+    for folder in sorted(folders, key=lambda item: len(item.parts)):
+        if folder == folder.parent or folder in packages:
+            continue
+        if folder.parent in packages:
+            packages.add(folder)
+
+    return packages
+
+
+def to_module_parts(parts: ModuleParts) -> ModuleParts:
+    """Turn file path parts into module name parts."""
 
     if not parts:
         return ()
 
-    module_path = Path(*parts)
+    if parts[-1] == "__init__.py":
+        return parts[:-1]
 
-    if module_path.name == "__init__.py":
-        return module_path.parent.parts
+    return parts[:-1] + (Path(parts[-1]).stem,)
 
-    return module_path.with_suffix("").parts
+
+def package_root(path: Path, package_dirs: PackageDirs) -> Path:
+    """Walk up through package folders to find where imports start."""
+
+    directory = path.parent
+
+    while directory in package_dirs and directory != directory.parent:
+        directory = directory.parent
+
+    return directory
+
+
+def module_parts(path: Path, package_dirs: PackageDirs) -> ModuleParts:
+    """Module name parts, relative to the file's package root."""
+
+    root_length = len(package_root(path, package_dirs).parts)
+
+    return to_module_parts(path.parts[root_length:])
 
 
 def build_module_index(
     python_files: list[Path],
-) -> dict[str, Path]:
-    """Map Python module names to repository-relative file paths."""
+    package_dirs: PackageDirs,
+) -> ModuleIndex:
+    """Map every importable module name to the files that provide it."""
 
-    modules: dict[str, Path] = {}
+    modules: ModuleIndex = {}
 
     for path in python_files:
-        parts = module_parts(path)
+        names = {
+            # Name from the repository root, e.g. tests.helpers
+            ".".join(to_module_parts(path.parts)),
+            # Name from the package root, e.g. flaskr.db
+            ".".join(module_parts(path, package_dirs)),
+        }
 
-        if parts:
-            modules[".".join(parts)] = path
+        for name in names:
+            if name:
+                modules.setdefault(name, []).append(path)
 
     return modules
 
 
+def shared_prefix(left: ModuleParts, right: ModuleParts) -> int:
+    """Count how many leading folders two paths have in common."""
+
+    count = 0
+
+    for a, b in zip(left, right, strict=False):
+        if a != b:
+            break
+        count += 1
+
+    return count
+
+
 def resolve_import(
     module_name: str,
-    module_index: dict[str, Path],
+    module_index: ModuleIndex,
+    source_file: Path,
 ) -> Path | None:
-    """Resolve a module name to a local Python file."""
+    """Resolve a module name to a local file.
 
-    return module_index.get(module_name)
+    If several files share the name, pick the one closest
+    to the importing file.
+    """
+
+    candidates = module_index.get(module_name)
+
+    if not candidates:
+        return None
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    source_parts = source_file.parent.parts
+
+    return max(
+        sorted(candidates),
+        key=lambda candidate: shared_prefix(candidate.parts, source_parts),
+    )
 
 
 def resolve_relative_base(
     path: Path,
     level: int,
+    package_dirs: PackageDirs,
 ) -> list[str] | None:
     """Return the package parts a relative import starts from."""
 
-    parts = module_parts(path)
+    parts = module_parts(path, package_dirs)
 
     if path.name == "__init__.py":
         package = list(parts)
@@ -82,7 +160,7 @@ def make_dependency(
     source_file: Path,
     module: str,
     line: int,
-    module_index: dict[str, Path],
+    module_index: ModuleIndex,
     imported_names: Sequence[str] = (),
     is_relative: bool = False,
 ) -> Dependency:
@@ -93,13 +171,13 @@ def make_dependency(
     # Prefer submodules: `from package import submodule`.
     for name in imported_names:
         candidate = f"{module}.{name}" if module else name
-        target = resolve_import(candidate, module_index)
+        target = resolve_import(candidate, module_index, source_file)
 
         if target is not None:
             break
 
     if target is None and module:
-        target = resolve_import(module, module_index)
+        target = resolve_import(module, module_index, source_file)
 
     kind: DependencyKind
 
@@ -126,7 +204,9 @@ def analyze_dependencies(
 
     scan = scan_repository(repository_path)
     graph = DependencyGraph(repository=scan.repository)
-    module_index = build_module_index(scan.python_files)
+
+    package_dirs = find_package_dirs(scan.python_files)
+    module_index = build_module_index(scan.python_files, package_dirs)
 
     for relative_path in scan.python_files:
         absolute_path = scan.repository / relative_path
@@ -158,6 +238,7 @@ def analyze_dependencies(
                     base = resolve_relative_base(
                         relative_path,
                         node.level,
+                        package_dirs,
                     )
 
                     if base is None:
@@ -182,9 +263,7 @@ def analyze_dependencies(
                         module=module,
                         line=node.lineno,
                         module_index=module_index,
-                        imported_names=[
-                            alias.name for alias in node.names
-                        ],
+                        imported_names=[alias.name for alias in node.names],
                         is_relative=is_relative,
                     )
                 )

@@ -135,3 +135,93 @@ def test_import_line_numbers(tmp_path: Path) -> None:
 
     assert graph.dependencies[0].line == 3
     
+def test_nested_project_folder(tmp_path: Path) -> None:
+    # Like Flask's examples/tutorial project.
+    write(tmp_path, "examples/tutorial/flaskr/__init__.py")
+    write(tmp_path, "examples/tutorial/flaskr/db.py", "def get_db(): pass")
+    write(
+        tmp_path,
+        "examples/tutorial/tests/test_db.py",
+        "from flaskr.db import get_db\n",
+    )
+
+    graph = analyze_dependencies(tmp_path)
+
+    assert len(graph.internal) == 1
+    assert graph.internal[0].target_file == Path(
+        "examples/tutorial/flaskr/db.py"
+    )
+
+
+def test_deeply_nested_packages(tmp_path: Path) -> None:
+    # Like Flask's tests/test_apps/blueprintapp.
+    write(
+        tmp_path,
+        "tests/test_apps/blueprintapp/__init__.py",
+        "from blueprintapp.apps.admin import admin\n",
+    )
+    write(tmp_path, "tests/test_apps/blueprintapp/apps/__init__.py")
+    write(
+        tmp_path,
+        "tests/test_apps/blueprintapp/apps/admin/__init__.py",
+        "admin = None\n",
+    )
+
+    graph = analyze_dependencies(tmp_path)
+
+    assert len(graph.internal) == 1
+    assert graph.internal[0].target_file == Path(
+        "tests/test_apps/blueprintapp/apps/admin/__init__.py"
+    )
+
+
+def test_duplicate_names_prefer_closest_file(tmp_path: Path) -> None:
+    write(tmp_path, "project_a/helpers.py", "x = 1")
+    write(tmp_path, "project_a/main.py", "import helpers\n")
+    write(tmp_path, "project_b/helpers.py", "x = 2")
+
+    graph = analyze_dependencies(tmp_path)
+
+    assert len(graph.internal) == 1
+    assert graph.internal[0].target_file == Path("project_a/helpers.py")
+    
+def _write_namespace_repo(root: Path) -> None:
+    """src/pkg is a package; src/pkg/sub has no __init__.py."""
+    (root / "src" / "pkg" / "sub").mkdir(parents=True)
+    (root / "src" / "pkg" / "__init__.py").write_text("", encoding="utf-8")
+    (root / "src" / "pkg" / "helpers.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "src" / "pkg" / "sub" / "app.py").write_text(
+        "from ..helpers import x\n", encoding="utf-8"
+    )
+    (root / "src" / "pkg" / "main.py").write_text(
+        "from pkg.sub.app import x\n", encoding="utf-8"
+    )
+
+
+def test_namespace_subpackage_relative_import(tmp_path: Path) -> None:
+    _write_namespace_repo(tmp_path)
+
+    graph = analyze_dependencies(tmp_path)
+    deps = [
+        d for d in graph.dependencies
+        if d.source_file == Path("src/pkg/sub/app.py")
+    ]
+
+    assert len(deps) == 1
+    assert deps[0].kind == "internal"
+    assert deps[0].target_file == Path("src/pkg/helpers.py")
+
+
+def test_namespace_subpackage_absolute_import(tmp_path: Path) -> None:
+    _write_namespace_repo(tmp_path)
+
+    graph = analyze_dependencies(tmp_path)
+    deps = [
+        d for d in graph.dependencies
+        if d.source_file == Path("src/pkg/main.py")
+    ]
+
+    assert len(deps) == 1
+    assert deps[0].kind == "internal"
+    assert deps[0].target_file == Path("src/pkg/sub/app.py")
+    
