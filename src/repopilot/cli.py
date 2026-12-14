@@ -7,6 +7,7 @@ import typer
 
 from repopilot.analysis.analyzer import analyze_repository
 from repopilot.analysis.dependencies import analyze_dependencies
+from repopilot.chunking.chunker import chunk_repository
 from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
 from repopilot.search.engine import SearchMode, search_symbols
@@ -256,6 +257,37 @@ def deps(
         for entry in file_entries:
             typer.echo(f"  {entry}")
 
+@app.command()
+def chunks(
+    repository: str = typer.Argument(..., help="Path to the repository"),
+    show: int = typer.Option(3, "--show", help="Number of sample chunks to print"),
+) -> None:
+    """Split a repository into code chunks for AI retrieval."""
+
+    try:
+        result = chunk_repository(repository)
+    except (FileNotFoundError, NotADirectoryError, ValueError) as error:
+        typer.echo(f"Error: {error}")
+        raise typer.Exit(code=1) from error
+
+    counts: dict[str, int] = {}
+    for chunk in result.chunks:
+        counts[chunk.kind] = counts.get(chunk.kind, 0) + 1
+
+    typer.echo("RepoPilot Code Chunks")
+    typer.echo("=" * 40)
+    typer.echo(f"Repository: {result.repository}")
+    typer.echo(f"Chunks: {len(result.chunks)}")
+    for kind in ("function", "method", "class"):
+        typer.echo(f"  {kind}: {counts.get(kind, 0)}")
+    typer.echo(f"Truncated: {sum(c.truncated for c in result.chunks)}")
+    typer.echo(f"Skipped files: {len(result.skipped_files)}")
+
+    for chunk in result.chunks[: max(show, 0)]:
+        typer.echo("")
+        typer.echo("-" * 40)
+        typer.echo(chunk.to_embedding_text())
+        
 
 if __name__ == "__main__":
     app()
