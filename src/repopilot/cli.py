@@ -1,5 +1,6 @@
 import sqlite3
 import time
+from collections.abc import Sequence
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
@@ -8,9 +9,16 @@ import typer
 
 from repopilot.analysis.analyzer import analyze_repository
 from repopilot.analysis.dependencies import analyze_dependencies
+from repopilot.answering.answer import Answer, answer_question
+from repopilot.answering.llm import (
+    PROVIDER_NAMES,
+    LanguageModel,
+    LanguageModelError,
+    get_language_model,
+)
 from repopilot.chunking.chunker import chunk_repository
 from repopilot.embedding.embedders import EMBEDDER_NAMES, get_embedder
-from repopilot.embedding.store import DEFAULT_VECTOR_DB, VectorStore
+from repopilot.embedding.store import DEFAULT_VECTOR_DB, VectorHit, VectorStore
 from repopilot.indexing.indexer import index_repository
 from repopilot.ingestion.scanner import scan_repository
 from repopilot.search.engine import SearchMode, search_symbols
@@ -291,7 +299,9 @@ def chunks(
     typer.echo(f"Truncated: {sum(c.truncated for c in result.chunks)}")
     typer.echo(f"Skipped files: {len(result.skipped_files)}")
 
-    for chunk in result.chunks[: max(show, 0)]:
+    sample = result.chunks[: max(show, 0)]
+
+    for chunk in sample:
         typer.echo("")
         typer.echo("-" * 40)
         typer.echo(chunk.to_embedding_text())
@@ -347,6 +357,84 @@ def embed(
     typer.echo(f"Saved to: {db}")
 
 
+def describe_model(model: LanguageModel) -> str:
+    """Model name for messages, e.g. 'ollama (qwen2.5-coder:3b)'."""
+
+    detail = getattr(model, "model", "")
+
+    return f"{model.name} ({detail})" if detail else model.name
+
+
+def print_answer(question: str, model: LanguageModel, result: Answer) -> None:
+    """Show the written answer, the code it cited, and any warnings."""
+
+    typer.echo("RepoPilot Answer")
+    typer.echo("=" * 40)
+    typer.echo(f"Question: {question}")
+    typer.echo(f"Model: {describe_model(model)}")
+    typer.echo(f"Code retrieved: {len(result.sources)} chunks")
+    typer.echo("")
+    typer.echo("Answer:")
+    typer.echo(result.text)
+
+    if result.cited:
+        typer.echo("")
+        typer.echo("Sources cited:")
+
+        for source in result.cited:
+            typer.echo(f"  [{source.number}] {source.kind.upper()}: {source.name}")
+            typer.echo(f"      {source.citation}")
+
+    warnings: list[str] = []
+
+    if not result.found:
+        warnings.append(
+            "The model could not find the answer in the retrieved code. "
+            "Try rephrasing the question or using a larger --top."
+        )
+    elif not result.has_citations:
+        warnings.append(
+            "The answer has no citations, so it cannot be checked against the code."
+        )
+
+    if result.unknown_citations:
+        listed = ", ".join(result.unknown_citations)
+        warnings.append(
+            f"The answer cites locations that were not in the retrieved code: "
+            f"{listed}. Treat those parts as unverified."
+        )
+
+    if warnings:
+        typer.echo("")
+        typer.echo("Warnings:")
+
+        for warning in warnings:
+            typer.echo(f"  - {warning}")
+
+
+def show_answer(
+    question: str,
+    hits: Sequence[VectorHit],
+    provider: str,
+    model_name: str | None,
+) -> None:
+    """Ask a language model to answer from the retrieved code."""
+
+    if not hits:
+        typer.echo("Error: no matching code was found to answer from.")
+        raise typer.Exit(code=1)
+
+    try:
+        model = get_language_model(provider, model=model_name)
+        typer.echo(f"Asking {describe_model(model)} ...", err=True)
+        result = answer_question(question, hits, model)
+    except (ValueError, LanguageModelError) as error:
+        typer.echo(f"Error: {error}")
+        raise typer.Exit(code=1) from error
+
+    print_answer(question, model, result)
+
+
 @app.command()
 def ask(
     repository: Annotated[
@@ -369,6 +457,18 @@ def ask(
         bool,
         typer.Option("--no-tests", help="Skip test files."),
     ] = False,
+    answer: Annotated[
+        bool,
+        typer.Option("--answer", help="Write an answer with a language model."),
+    ] = False,
+    provider: Annotated[
+        str,
+        typer.Option("--provider", help=f"One of: {', '.join(PROVIDER_NAMES)}"),
+    ] = "ollama",
+    model_name: Annotated[
+        str | None,
+        typer.Option("--model", help="Model name, for example qwen2.5-coder:3b."),
+    ] = None,
     db: Annotated[
         Path,
         typer.Option("--db", help="Vector database path."),
@@ -393,12 +493,21 @@ def ask(
         raise typer.Exit(code=1)
 
     try:
-        model = get_embedder(info.embedder)
-        query_vector = model.embed([question])[0]
-        hits = store.search(repository, query_vector, top_k=top, exclude_tests=no_tests)
+        embedder = get_embedder(info.embedder)
+        query_vector = embedder.embed([question])[0]
+        hits = store.search(
+            repository,
+            query_vector,
+            top_k=top,
+            exclude_tests=no_tests,
+        )
     except (ValueError, RuntimeError) as error:
         typer.echo(f"Error: {error}")
         raise typer.Exit(code=1) from error
+
+    if answer:
+        show_answer(question, hits, provider, model_name)
+        return
 
     typer.echo("RepoPilot Ask")
     typer.echo("=" * 40)

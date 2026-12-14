@@ -4,7 +4,7 @@ from pathlib import Path
 
 from repopilot.embedding.store import VectorHit
 
-DEFAULT_MAX_CONTEXT_CHARS = 12000
+DEFAULT_MAX_CONTEXT_CHARS = 8000
 MIN_CONTEXT_CHARS = 500
 MIN_USEFUL_CODE_CHARS = 80
 
