@@ -20,10 +20,7 @@ class SearchResult:
     @property
     def location(self) -> str:
         """Return a readable source location."""
-        return (
-            f"{self.file_path}:"
-            f"{self.start_line}-{self.end_line}"
-        )
+        return f"{self.file_path}:{self.start_line}-{self.end_line}"
 
     @property
     def display_name(self) -> str:
@@ -32,5 +29,3 @@ class SearchResult:
             return f"{self.parent}.{self.name}"
 
         return self.name
-    
-    

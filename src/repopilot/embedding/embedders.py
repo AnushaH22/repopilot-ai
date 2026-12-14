@@ -51,6 +51,26 @@ def cosine_similarity(left: Vector, right: Vector) -> float:
     return dot / (left_length * right_length)
 
 
+def stem(word: str) -> str:
+    """Very simple stemmer so saved, saves, saving and save all match.
+
+    Not perfect English, just consistent: the same root gives the same stem.
+    """
+
+    for suffix in ("ing", "ed", "es", "s"):
+        if not word.endswith(suffix) or len(word) - len(suffix) < 3:
+            continue
+        if suffix == "s" and word.endswith("ss"):
+            break
+        word = word[: -len(suffix)]
+        break
+
+    if len(word) > 3 and word.endswith("e"):
+        word = word[:-1]
+
+    return word
+
+
 def tokenize(text: str) -> list[str]:
     """Lowercase words from text, with code identifiers split apart."""
 
@@ -80,6 +100,7 @@ class HashingEmbedder:
         vector = [0.0] * self._dimension
 
         for word in tokenize(text):
+            word = stem(word)
             digest = hashlib.sha256(word.encode("utf-8")).digest()
             index = int.from_bytes(digest[:4], "big") % self._dimension
             sign = 1.0 if digest[4] % 2 == 0 else -1.0

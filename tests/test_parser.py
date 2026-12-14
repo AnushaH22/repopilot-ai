@@ -64,11 +64,7 @@ def outer():
     assert "outer" in names
     assert "inner" in names
 
-    inner = next(
-        symbol
-        for symbol in result.functions
-        if symbol.name == "inner"
-    )
+    inner = next(symbol for symbol in result.functions if symbol.name == "inner")
 
     assert inner.parent == "outer"
 
@@ -136,5 +132,3 @@ def test_empty_python_file():
     assert result.symbols == []
     assert result.imports == []
     assert result.has_errors is False
-    
-    

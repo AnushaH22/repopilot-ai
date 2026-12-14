@@ -26,9 +26,7 @@ def search_symbols(
     database = Database(database_path)
 
     if not database.database_path.is_file():
-        raise FileNotFoundError(
-            f"Database not found: {database.database_path}"
-        )
+        raise FileNotFoundError(f"Database not found: {database.database_path}")
 
     repository = Path(repository_path).resolve()
 
@@ -55,16 +53,9 @@ def search_symbols(
         parameters.append(query)
     else:
         # Escape LIKE wildcards so queries are treated literally.
-        escaped = (
-            query.replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
-        )
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-        sql += (
-            " AND symbols.name LIKE ? ESCAPE '\\' "
-            "COLLATE NOCASE"
-        )
+        sql += " AND symbols.name LIKE ? ESCAPE '\\' COLLATE NOCASE"
         parameters.append(f"%{escaped}%")
 
     sql += """
@@ -82,9 +73,7 @@ def search_symbols(
             ).fetchall()
 
     except sqlite3.Error as exc:
-        raise RuntimeError(
-            f"Database search failed: {exc}"
-        ) from exc
+        raise RuntimeError(f"Database search failed: {exc}") from exc
 
     results: list[SearchResult] = []
 
@@ -103,4 +92,3 @@ def search_symbols(
         )
 
     return results
-

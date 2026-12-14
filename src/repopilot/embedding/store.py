@@ -78,6 +78,19 @@ def unpack_vector(data: bytes) -> Vector:
     return list(values)
 
 
+def is_test_file(file_path: Path) -> bool:
+    """True for files that look like tests (tests/ folder, test_*.py, ...)."""
+
+    name = file_path.name
+
+    return (
+        any(part in ("test", "tests") for part in file_path.parts[:-1])
+        or name.startswith("test_")
+        or name.endswith("_test.py")
+        or name == "conftest.py"
+    )
+
+
 class VectorStore:
     """Saves chunk vectors in SQLite and finds the closest ones to a query."""
 
@@ -176,6 +189,7 @@ class VectorStore:
         repository: str | Path,
         query_vector: Vector,
         top_k: int = 5,
+        exclude_tests: bool = False,
     ) -> list[VectorHit]:
         """Return the top_k chunks most similar to the query vector."""
 
@@ -222,6 +236,9 @@ class VectorStore:
                 vector,
             ) in rows
         ]
+
+        if exclude_tests:
+            hits = [hit for hit in hits if not is_test_file(hit.file_path)]
 
         # Best score first; ties broken by location so results are stable.
         hits.sort(

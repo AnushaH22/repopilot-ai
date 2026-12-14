@@ -269,4 +269,3 @@ def analyze_dependencies(
                 )
 
     return graph
-

@@ -131,4 +131,3 @@ def test_chunk_repository_skips_broken_files(tmp_path: Path) -> None:
 def test_invalid_max_lines(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         chunk_repository(tmp_path, max_lines=0)
-        

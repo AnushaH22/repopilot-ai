@@ -76,3 +76,22 @@ def test_ask_empty_question(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "must not be empty" in result.output
+
+
+def test_ask_no_tests_skips_test_files(tmp_path: Path) -> None:
+    repo = make_repo(tmp_path)
+    (repo / "tests").mkdir()
+    (repo / "tests" / "test_sessions.py").write_text(
+        "def test_save_session():\n    save_session(session)\n", encoding="utf-8"
+    )
+    db = tmp_path / "vectors.db"
+    runner.invoke(app, ["embed", str(repo), "--db", str(db)])
+
+    result = runner.invoke(
+        app,
+        ["ask", str(repo), "save session", "--top", "5", "--no-tests", "--db", str(db)],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "save_session" in result.output
+    assert "tests/" not in result.output

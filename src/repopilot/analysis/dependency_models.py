@@ -42,4 +42,3 @@ class DependencyGraph:
             for dependency in self.dependencies
             if dependency.kind == "unresolved"
         ]
-        

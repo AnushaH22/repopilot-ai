@@ -205,4 +205,3 @@ def chunk_repository(
             result.skipped_files.append(relative_path)
 
     return result
-

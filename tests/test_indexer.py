@@ -32,17 +32,11 @@ def greet(name):
     database = Database(database_path)
 
     with database.connect() as connection:
-        files = connection.execute(
-            "SELECT COUNT(*) FROM files"
-        ).fetchone()
+        files = connection.execute("SELECT COUNT(*) FROM files").fetchone()
 
-        symbols = connection.execute(
-            "SELECT COUNT(*) FROM symbols"
-        ).fetchone()
+        symbols = connection.execute("SELECT COUNT(*) FROM symbols").fetchone()
 
-        imports = connection.execute(
-            "SELECT COUNT(*) FROM imports"
-        ).fetchone()
+        imports = connection.execute("SELECT COUNT(*) FROM imports").fetchone()
 
     assert repository_id > 0
     assert files is not None and files[0] == 1
@@ -74,9 +68,7 @@ def test_reindex_replaces_old_data(tmp_path: Path) -> None:
     database = Database(database_path)
 
     with database.connect() as connection:
-        symbols = connection.execute(
-            "SELECT name FROM symbols"
-        ).fetchall()
+        symbols = connection.execute("SELECT name FROM symbols").fetchall()
 
     assert first_id == second_id
     assert symbols == [("new_function",)]
@@ -103,13 +95,9 @@ def test_deleted_files_removed(tmp_path: Path) -> None:
     database = Database(database_path)
 
     with database.connect() as connection:
-        files = connection.execute(
-            "SELECT COUNT(*) FROM files"
-        ).fetchone()
+        files = connection.execute("SELECT COUNT(*) FROM files").fetchone()
 
-        symbols = connection.execute(
-            "SELECT COUNT(*) FROM symbols"
-        ).fetchone()
+        symbols = connection.execute("SELECT COUNT(*) FROM symbols").fetchone()
 
     assert files is not None and files[0] == 0
     assert symbols is not None and symbols[0] == 0
@@ -146,11 +134,7 @@ def test_multiple_repositories_isolated(tmp_path: Path) -> None:
             "SELECT COUNT(*) FROM repositories"
         ).fetchone()
 
-        symbols = connection.execute(
-            "SELECT COUNT(*) FROM symbols"
-        ).fetchone()
+        symbols = connection.execute("SELECT COUNT(*) FROM symbols").fetchone()
 
     assert repositories is not None and repositories[0] == 2
     assert symbols is not None and symbols[0] == 2
-    
-    

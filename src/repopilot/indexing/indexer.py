@@ -49,9 +49,7 @@ def save_analysis(
         )
 
         for parsed_file in analysis.files:
-            relative_path = parsed_file.file_path.relative_to(
-                analysis.repository
-            )
+            relative_path = parsed_file.file_path.relative_to(analysis.repository)
 
             cursor = connection.execute(
                 """
@@ -130,4 +128,3 @@ def index_repository(
     database = Database(database_path)
 
     return save_analysis(analysis, database)
-

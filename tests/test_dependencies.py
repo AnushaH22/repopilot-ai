@@ -134,7 +134,8 @@ def test_import_line_numbers(tmp_path: Path) -> None:
     graph = analyze_dependencies(tmp_path)
 
     assert graph.dependencies[0].line == 3
-    
+
+
 def test_nested_project_folder(tmp_path: Path) -> None:
     # Like Flask's examples/tutorial project.
     write(tmp_path, "examples/tutorial/flaskr/__init__.py")
@@ -148,9 +149,7 @@ def test_nested_project_folder(tmp_path: Path) -> None:
     graph = analyze_dependencies(tmp_path)
 
     assert len(graph.internal) == 1
-    assert graph.internal[0].target_file == Path(
-        "examples/tutorial/flaskr/db.py"
-    )
+    assert graph.internal[0].target_file == Path("examples/tutorial/flaskr/db.py")
 
 
 def test_deeply_nested_packages(tmp_path: Path) -> None:
@@ -184,7 +183,8 @@ def test_duplicate_names_prefer_closest_file(tmp_path: Path) -> None:
 
     assert len(graph.internal) == 1
     assert graph.internal[0].target_file == Path("project_a/helpers.py")
-    
+
+
 def _write_namespace_repo(root: Path) -> None:
     """src/pkg is a package; src/pkg/sub has no __init__.py."""
     (root / "src" / "pkg" / "sub").mkdir(parents=True)
@@ -203,8 +203,7 @@ def test_namespace_subpackage_relative_import(tmp_path: Path) -> None:
 
     graph = analyze_dependencies(tmp_path)
     deps = [
-        d for d in graph.dependencies
-        if d.source_file == Path("src/pkg/sub/app.py")
+        d for d in graph.dependencies if d.source_file == Path("src/pkg/sub/app.py")
     ]
 
     assert len(deps) == 1
@@ -216,12 +215,8 @@ def test_namespace_subpackage_absolute_import(tmp_path: Path) -> None:
     _write_namespace_repo(tmp_path)
 
     graph = analyze_dependencies(tmp_path)
-    deps = [
-        d for d in graph.dependencies
-        if d.source_file == Path("src/pkg/main.py")
-    ]
+    deps = [d for d in graph.dependencies if d.source_file == Path("src/pkg/main.py")]
 
     assert len(deps) == 1
     assert deps[0].kind == "internal"
     assert deps[0].target_file == Path("src/pkg/sub/app.py")
-    

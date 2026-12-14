@@ -38,5 +38,3 @@ class ChunkingResult:
     repository: Path
     chunks: list[CodeChunk] = field(default_factory=list)
     skipped_files: list[Path] = field(default_factory=list)
-    
-    

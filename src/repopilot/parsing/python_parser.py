@@ -15,9 +15,7 @@ PYTHON_LANGUAGE = Language(tree_sitter_python.language())
 
 def node_text(node: Node, source: bytes) -> str:
     """Extract source text for a syntax-tree node."""
-    return source[node.start_byte:node.end_byte].decode(
-        "utf-8", errors="replace"
-    )
+    return source[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
 
 
 def extract_parameters(node: Node, source: bytes) -> list[str]:
@@ -100,11 +98,7 @@ def extract_import(node: Node, source: bytes) -> ImportInfo:
         )
 
     module_node = node.child_by_field_name("module_name")
-    module = (
-        node_text(module_node, source)
-        if module_node is not None
-        else ""
-    )
+    module = node_text(module_node, source) if module_node is not None else ""
 
     names = []
 
@@ -114,10 +108,7 @@ def extract_import(node: Node, source: bytes) -> ImportInfo:
         names.append(node_text(name_node, source))
     elif " import " in text:
         names_text = text.split(" import ", 1)[1]
-        names = [
-            name.strip()
-            for name in names_text.split(",")
-        ]
+        names = [name.strip() for name in names_text.split(",")]
 
     return ImportInfo(
         module=module,
@@ -179,9 +170,7 @@ def parse_python_source(
                     end_line=node.end_point.row + 1,
                     parameters=parameters,
                     parent=parent,
-                    docstring=extract_docstring(
-                        node, source_bytes
-                    ),
+                    docstring=extract_docstring(node, source_bytes),
                 )
             )
 
@@ -198,9 +187,7 @@ def parse_python_source(
             "import_statement",
             "import_from_statement",
         }:
-            imports.append(
-                extract_import(node, source_bytes)
-            )
+            imports.append(extract_import(node, source_bytes))
 
         for child in node.named_children:
             visit(child, parent, parent_kind)
@@ -225,5 +212,3 @@ def parse_python_file(file_path: str | Path) -> ParsedFile:
         source=source,
         file_path=path,
     )
-    
-    

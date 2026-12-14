@@ -92,3 +92,24 @@ def test_fastembed_missing_gives_clear_error(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(RuntimeError, match="pip install fastembed"):
         FastEmbedEmbedder()
+
+
+def test_stem_matches_word_forms() -> None:
+    from repopilot.embedding.embedders import stem
+
+    assert stem("save") == stem("saved") == stem("saves") == stem("saving")
+    assert stem("load") == stem("loaded") == stem("loading") == stem("loads")
+    assert stem("file") == stem("files")
+    assert stem("class") == stem("classes")
+    assert stem("cookie") == stem("cookies")
+    assert stem("session") == "session"
+    assert stem("is") == "is"
+
+
+def test_word_forms_score_as_similar() -> None:
+    embedder = HashingEmbedder()
+    query, code = embedder.embed(
+        ["how is the session saved", "def save_session(): ..."]
+    )
+
+    assert cosine_similarity(query, code) > 0.4

@@ -71,5 +71,3 @@ class Database:
 
         with self.connect() as connection:
             connection.executescript(SCHEMA)
-            
-            

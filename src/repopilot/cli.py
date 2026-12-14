@@ -231,15 +231,11 @@ def deps(
     grouped: dict[Path, list[str]] = {}
 
     for dependency in graph.dependencies:
-        if (
-            dependency.kind == "internal"
-            and dependency.target_file is not None
-        ):
+        if dependency.kind == "internal" and dependency.target_file is not None:
             entry = f"-> {dependency.target_file.as_posix()}"
         elif dependency.kind == "unresolved":
             entry = (
-                f"?? {dependency.imported_module} "
-                f"(line {dependency.line}, unresolved)"
+                f"?? {dependency.imported_module} (line {dependency.line}, unresolved)"
             )
         elif show_external:
             entry = f"   {dependency.imported_module} (external)"
@@ -369,6 +365,10 @@ def ask(
         bool,
         typer.Option("--code", help="Print matching code."),
     ] = False,
+    no_tests: Annotated[
+        bool,
+        typer.Option("--no-tests", help="Skip test files."),
+    ] = False,
     db: Annotated[
         Path,
         typer.Option("--db", help="Vector database path."),
@@ -395,7 +395,7 @@ def ask(
     try:
         model = get_embedder(info.embedder)
         query_vector = model.embed([question])[0]
-        hits = store.search(repository, query_vector, top_k=top)
+        hits = store.search(repository, query_vector, top_k=top, exclude_tests=no_tests)
     except (ValueError, RuntimeError) as error:
         typer.echo(f"Error: {error}")
         raise typer.Exit(code=1) from error
@@ -422,4 +422,3 @@ def ask(
 
 if __name__ == "__main__":
     app()
-    

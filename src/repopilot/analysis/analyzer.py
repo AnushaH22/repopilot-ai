@@ -51,14 +51,9 @@ def analyze_repository(
             analysis.files.append(parsed)
 
             if parsed.has_errors:
-                analysis.errors.append(
-                    f"Syntax errors detected: {relative_path}"
-                )
+                analysis.errors.append(f"Syntax errors detected: {relative_path}")
 
         except (OSError, UnicodeError) as exc:
-            analysis.errors.append(
-                f"Failed to parse {relative_path}: {exc}"
-            )
+            analysis.errors.append(f"Failed to parse {relative_path}: {exc}")
 
     return analysis
-

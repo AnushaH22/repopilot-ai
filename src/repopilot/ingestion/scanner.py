@@ -25,14 +25,10 @@ def scan_repository(repository_path: str | Path) -> ScanResult:
     repository = Path(repository_path).resolve()
 
     if not repository.exists():
-        raise FileNotFoundError(
-            f"Repository does not exist: {repository}"
-        )
+        raise FileNotFoundError(f"Repository does not exist: {repository}")
 
     if not repository.is_dir():
-        raise NotADirectoryError(
-            f"Repository path is not a directory: {repository}"
-        )
+        raise NotADirectoryError(f"Repository path is not a directory: {repository}")
 
     python_files: list[Path] = []
 
@@ -48,10 +44,7 @@ def scan_repository(repository_path: str | Path) -> ScanResult:
 
         relative_path = resolved.relative_to(repository)
 
-        if any(
-            part in IGNORED_DIRECTORIES
-            for part in relative_path.parts[:-1]
-        ):
+        if any(part in IGNORED_DIRECTORIES for part in relative_path.parts[:-1]):
             continue
 
         if resolved.is_file():

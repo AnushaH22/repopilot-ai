@@ -33,24 +33,12 @@ class ParsedFile:
 
     @property
     def functions(self) -> list[CodeSymbol]:
-        return [
-            symbol
-            for symbol in self.symbols
-            if symbol.kind == "function"
-        ]
+        return [symbol for symbol in self.symbols if symbol.kind == "function"]
 
     @property
     def classes(self) -> list[CodeSymbol]:
-        return [
-            symbol
-            for symbol in self.symbols
-            if symbol.kind == "class"
-        ]
+        return [symbol for symbol in self.symbols if symbol.kind == "class"]
 
     @property
     def methods(self) -> list[CodeSymbol]:
-        return [
-            symbol
-            for symbol in self.symbols
-            if symbol.kind == "method"
-        ]
+        return [symbol for symbol in self.symbols if symbol.kind == "method"]

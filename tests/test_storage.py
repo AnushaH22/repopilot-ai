@@ -41,9 +41,7 @@ def test_foreign_keys_enabled(tmp_path: Path) -> None:
     database.initialize()
 
     with database.connect() as connection:
-        result = connection.execute(
-            "PRAGMA foreign_keys"
-        ).fetchone()
+        result = connection.execute("PRAGMA foreign_keys").fetchone()
 
     assert result is not None
     assert result[0] == 1
@@ -58,9 +56,7 @@ def test_database_initialization_is_idempotent(
     database.initialize()
 
     with database.connect() as connection:
-        result = connection.execute(
-            "SELECT COUNT(*) FROM repositories"
-        ).fetchone()
+        result = connection.execute("SELECT COUNT(*) FROM repositories").fetchone()
 
     assert result is not None
     assert result[0] == 0
@@ -86,9 +82,4 @@ def test_foreign_key_constraint(tmp_path: Path) -> None:
         except sqlite3.IntegrityError:
             pass
         else:
-            raise AssertionError(
-                "Expected foreign-key constraint failure"
-            )
-            
-            
-            
+            raise AssertionError("Expected foreign-key constraint failure")

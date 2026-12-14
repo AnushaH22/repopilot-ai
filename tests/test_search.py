@@ -156,5 +156,3 @@ def test_sql_wildcard_escaping(indexed_repository):
     )
 
     assert results == []
-    
-    

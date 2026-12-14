@@ -131,3 +131,47 @@ def test_data_persists_across_instances(tmp_path: Path) -> None:
     info = VectorStore(db_path).info(tmp_path)
 
     assert info is not None and info.chunk_count == 3
+
+
+def test_is_test_file() -> None:
+    from repopilot.embedding.store import is_test_file
+
+    assert is_test_file(Path("tests/test_config.py"))
+    assert is_test_file(Path("tests/helpers.py"))
+    assert is_test_file(Path("pkg/test_app.py"))
+    assert is_test_file(Path("pkg/app_test.py"))
+    assert is_test_file(Path("conftest.py"))
+    assert not is_test_file(Path("src/flask/config.py"))
+    assert not is_test_file(Path("src/flask/testing.py"))
+
+
+def test_search_can_exclude_tests(store: VectorStore, tmp_path: Path) -> None:
+    embedder = HashingEmbedder()
+    chunks = [
+        CodeChunk(
+            "a",
+            Path("tests/test_config.py"),
+            "function",
+            "test_load",
+            1,
+            2,
+            "def test_load(): load config",
+        ),
+        CodeChunk(
+            "b",
+            Path("src/config.py"),
+            "function",
+            "load_config",
+            1,
+            2,
+            "def load_config(): load config",
+        ),
+    ]
+    store.save(tmp_path, "hash", chunks, embedder.embed([c.code for c in chunks]))
+    query = embedder.embed(["load config"])[0]
+
+    all_names = [hit.name for hit in store.search(tmp_path, query, top_k=5)]
+    no_tests = store.search(tmp_path, query, top_k=5, exclude_tests=True)
+
+    assert "test_load" in all_names
+    assert [hit.name for hit in no_tests] == ["load_config"]

@@ -67,5 +67,3 @@ def test_analyze_syntax_errors(tmp_path: Path) -> None:
     assert result.total_files == 1
     assert len(result.errors) == 1
     assert "Syntax errors detected" in result.errors[0]
-    
-    

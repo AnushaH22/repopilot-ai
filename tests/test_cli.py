@@ -68,5 +68,3 @@ def test_deps_command_missing_repository(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 1
-    
-    
